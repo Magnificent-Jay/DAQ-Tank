@@ -59,6 +59,7 @@
     <select id="tank" aria-label="Tank"></select>
     <select id="range" aria-label="Time range">
       <option value="0">All loaded data</option>
+      <option value="100m">Last 100 readings (minutes)</option>
       <option value="6">Last 6 hours</option>
       <option value="24">Last 24 hours</option>
     </select>
@@ -143,16 +144,35 @@ const FIELDS = [["tankLevel"],["tankTemperature"],["batteryLevel"],["signalStren
 function render(){
   const tank = $("tank").value;
   let list = rows.filter(r => r.tankUID === tank);
-  if(!list.length){ charts.forEach(c=>{c.data.datasets.forEach(d=>d.data=[]);c.update();}); return; }
-  const hours = +$("range").value;
+
+  if(!list.length){
+    charts.forEach(c=>{
+      c.data.datasets.forEach(d=>d.data=[]);
+      c.update();
+    });
+    return;
+  }
+
+  const range = $("range").value;
   const last = list[list.length-1];
-  if(hours) list = list.filter(r => r.t >= last.t - hours*3600*1000);
+
+  if(range === "100m"){
+    // Display only the latest 100 readings
+    list = list.slice(-100);
+  }else{
+    const hours = Number(range);
+
+    if(hours){
+      list = list.filter(r => r.t >= last.t - hours*3600*1000);
+    }
+  }
 
   charts.forEach((ch,i)=>{
     ch.data.datasets.forEach((ds,j)=>{
       const key = FIELDS[i][j];
       ds.data = list.map(r=>({x:r.t,y:num(r[key])}));
     });
+
     ch.options.scales.x.grid.color = css("--line");
     ch.update();
   });
