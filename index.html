@@ -77,8 +77,10 @@
     </dl>
   </div>
   <section class="chart"><h2>Tank level</h2><div class="wrap"><canvas id="c1"></canvas></div></section>
-  <section class="chart"><h2>Temperature (°C)</h2><div class="wrap"><canvas id="c2"></canvas></div></section>
-  <section class="chart"><h2>Battery, panel voltage and signal</h2><div class="wrap"><canvas id="c3"></canvas></div></section>
+  <section class="chart"><h2>Tank temperature (°C)</h2><div class="wrap"><canvas id="c2"></canvas></div></section>
+  <section class="chart"><h2>Battery level (%)</h2><div class="wrap"><canvas id="c3"></canvas></div></section>
+  <section class="chart"><h2>Signal strength</h2><div class="wrap"><canvas id="c4"></canvas></div></section>
+  <section class="chart"><h2>Panel voltage (V)</h2><div class="wrap"><canvas id="c5"></canvas></div></section>
 </main>
 
 <script>
@@ -130,11 +132,13 @@ function makeChart(canvasId, defs, yTitle){
 function initCharts(){
   charts = [
     makeChart("c1",[{label:"Tank level",color:"--level"}],"Level"),
-    makeChart("c2",[{label:"Tank temp",color:"--temp"},{label:"Device temp",color:"--dtemp"}],"°C"),
-    makeChart("c3",[{label:"Battery",color:"--batt"},{label:"Panel voltage (V)",color:"--panel-v"},{label:"Signal",color:"--sig",axis:"y2"}],"Battery % / Volts")
+    makeChart("c2",[{label:"Tank temperature",color:"--temp"}],"°C"),
+    makeChart("c3",[{label:"Battery level",color:"--batt"}],"%"),
+    makeChart("c4",[{label:"Signal strength",color:"--sig"}],"Signal"),
+    makeChart("c5",[{label:"Panel voltage",color:"--panel-v"}],"Volts")
   ];
 }
-const FIELDS = [["tankLevel"],["tankTemperature","deviceTemperature"],["batteryLevel","panelVoltage","signalStrength"]];
+const FIELDS = [["tankLevel"],["tankTemperature"],["batteryLevel"],["signalStrength"],["panelVoltage"]];
 
 function render(){
   const tank = $("tank").value;
