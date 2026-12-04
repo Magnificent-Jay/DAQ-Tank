@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DaqTank – Tank monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#eef1f4; --panel:#ffffff; --ink:#14202b; --muted:#5d6b78; --line:#d5dce3;
+    --level:#0f6e7a; --temp:#c9731a; --dtemp:#5b6b7a; --batt:#3c8d4f; --panel-v:#b3892a; --sig:#6a4c93;
+    --err:#b3261e;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#10171d; --panel:#18222b; --ink:#e6ecf1; --muted:#97a6b3; --line:#2a3743;
+      --level:#4fc0cf; --temp:#f0a04b; --dtemp:#9db0c0; --batt:#6fcf86; --panel-v:#e0b64f; --sig:#b69bdf;
+      --err:#ff8a80;
+    }
+  }
+  *{box-sizing:border-box}
+  html{height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+       font-variant-numeric:tabular-nums;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+  header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;
+         padding:20px clamp(16px,4vw,40px) 8px;max-width:1100px;margin:0 auto}
+  h1{font-size:20px;font-weight:600;margin:0}
+  .sub{color:var(--muted);font-size:13px;margin:2px 0 0}
+  .controls{display:flex;gap:10px;flex-wrap:wrap}
+  select,button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+  select:focus-visible,button:focus-visible{outline:2px solid var(--level);outline-offset:2px}
+  button{cursor:pointer}
+  main{max-width:1100px;margin:0 auto;padding:8px clamp(16px,4vw,40px) 40px}
+  .now{display:grid;grid-template-columns:minmax(180px,auto) 1fr;gap:8px 32px;align-items:center;
+       background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin-bottom:16px}
+  .big{font-size:56px;font-weight:600;line-height:1;color:var(--level)}
+  .big small{font-size:22px;font-weight:500;color:var(--muted);margin-left:4px}
+  .biglabel{color:var(--muted);font-size:13px;margin-top:6px}
+  dl{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px 20px}
+  dt{color:var(--muted);font-size:12px}
+  dd{margin:0;font-size:17px;font-weight:500}
+  section.chart{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px 10px;margin-bottom:16px}
+  section.chart h2{font-size:14px;font-weight:600;margin:0 0 8px}
+  .wrap{position:relative;height:260px}
+  #status{font-size:13px;color:var(--muted);padding:0 clamp(16px,4vw,40px);max-width:1100px;margin:0 auto 8px}
+  #status.error{color:var(--err)}
+  @media (max-width:620px){.now{grid-template-columns:1fr}.big{font-size:44px}.wrap{height:220px}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="title">Tank monitor</h1>
+    <p class="sub" id="where">Loading…</p>
+  </div>
+  <div class="controls">
+    <select id="tank" aria-label="Tank"></select>
+    <select id="range" aria-label="Time range">
+      <option value="0">All loaded data</option>
+      <option value="6">Last 6 hours</option>
+      <option value="24">Last 24 hours</option>
+    </select>
+    <button id="refresh" type="button">Refresh</button>
+  </div>
+</header>
+<div id="status" role="status"></div>
+<main>
+  <div class="now">
+    <div><div class="big"><span id="lvl">–</span><small>level</small></div><div class="biglabel" id="when"></div></div>
+    <dl>
+      <dt>Tank temp</dt><dd id="v-tt">–</dd>
+      <dt>Device temp</dt><dd id="v-dt">–</dd>
+      <dt>Battery</dt><dd id="v-b">–</dd>
+      <dt>Signal</dt><dd id="v-s">–</dd>
+    </dl>
+  </div>
+  <section class="chart"><h2>Tank level</h2><div class="wrap"><canvas id="c1"></canvas></div></section>
+  <section class="chart"><h2>Temperature (°C)</h2><div class="wrap"><canvas id="c2"></canvas></div></section>
+  <section class="chart"><h2>Battery, panel voltage and signal</h2><div class="wrap"><canvas id="c3"></canvas></div></section>
+</main>
+
+<script>
+/* ---- Settings ---- */
+const API_URL = "https://asset-api.hoohaa.ng/api/sensordata";
+const REFRESH_MS = 60000;
+
+/* ---- Helpers ---- */
+const MONTHS = {January:0,February:1,March:2,April:3,May:4,June:5,July:6,August:7,September:8,October:9,November:10,December:11};
+// "December 4, 2026 at 05:39:25 PM" -> ms. Kept as the API's own clock time (no timezone shift).
+function parseTs(s){
+  const m = /^(\w+) (\d+), (\d+) at (\d+):(\d+):(\d+) (AM|PM)$/.exec(String(s).trim());
+  if(!m) return null;
+  let h = +m[4] % 12; if(m[7]==="PM") h += 12;
+  return Date.UTC(+m[3], MONTHS[m[1]], +m[2], h, +m[5], +m[6]);
+}
+const num = v => (v===null || v===undefined || v==="" || isNaN(Number(v))) ? null : Number(v);
+const fmtDay = ms => new Date(ms).toLocaleString("en-GB",{timeZone:"UTC",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",hour12:false});
+const fmtHM  = ms => new Date(ms).toLocaleTimeString("en-GB",{timeZone:"UTC",hour:"2-digit",minute:"2-digit",hour12:false});
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+let rows = [];          // all records, oldest first
+let charts = [];
+
+/* ---- Charts ---- */
+function makeChart(canvasId, defs, yTitle){
+  const ch = new Chart($(canvasId), {
+    type:"line",
+    data:{datasets:defs.map(d=>({label:d.label,data:[],borderColor:css(d.color),backgroundColor:css(d.color),
+          borderWidth:2,pointRadius:2,pointHoverRadius:4,tension:0,spanGaps:false,yAxisID:d.axis||"y"}))},
+    options:{
+      responsive:true,maintainAspectRatio:false,animation:false,parsing:false,
+      interaction:{mode:"index",intersect:false},
+      scales:{
+        x:{type:"linear",ticks:{maxTicksLimit:8,callback:v=>fmtDay(v)},grid:{color:css("--line")}},
+        y:{title:{display:!!yTitle,text:yTitle},grid:{color:css("--line")}},
+        ...(defs.some(d=>d.axis==="y2")?{y2:{position:"right",grid:{drawOnChartArea:false},title:{display:true,text:"Signal"}}}:{})
+      },
+      plugins:{
+        legend:{display:defs.length>1,labels:{boxWidth:12}},
+        tooltip:{callbacks:{title:items=>fmtDay(items[0].parsed.x)}}
+      }
+    }
+  });
+  ch._defs = defs;
+  return ch;
+}
+function initCharts(){
+  charts = [
+    makeChart("c1",[{label:"Tank level",color:"--level"}],"Level"),
+    makeChart("c2",[{label:"Tank temp",color:"--temp"},{label:"Device temp",color:"--dtemp"}],"°C"),
+    makeChart("c3",[{label:"Battery",color:"--batt"},{label:"Panel voltage (V)",color:"--panel-v"},{label:"Signal",color:"--sig",axis:"y2"}],"Battery % / Volts")
+  ];
+}
+const FIELDS = [["tankLevel"],["tankTemperature","deviceTemperature"],["batteryLevel","panelVoltage","signalStrength"]];
+
+function render(){
+  const tank = $("tank").value;
+  let list = rows.filter(r => r.tankUID === tank);
+  if(!list.length){ charts.forEach(c=>{c.data.datasets.forEach(d=>d.data=[]);c.update();}); return; }
+  const hours = +$("range").value;
+  const last = list[list.length-1];
+  if(hours) list = list.filter(r => r.t >= last.t - hours*3600*1000);
+
+  charts.forEach((ch,i)=>{
+    ch.data.datasets.forEach((ds,j)=>{
+      const key = FIELDS[i][j];
+      ds.data = list.map(r=>({x:r.t,y:num(r[key])}));
+    });
+    ch.options.scales.x.grid.color = css("--line");
+    ch.update();
+  });
+
+  $("title").textContent = last.tankName || last.tankUID;
+  $("where").textContent = [last.tankAddress, last.deviceName].filter(Boolean).join(" – ");
+  $("lvl").textContent   = last.tankLevel ?? "–";
+  $("when").textContent  = "Latest reading " + fmtDay(last.t);
+  $("v-tt").textContent  = last.tankTemperature!=null ? last.tankTemperature+" °C" : "–";
+  $("v-dt").textContent  = last.deviceTemperature!=null ? last.deviceTemperature+" °C" : "–";
+  $("v-b").textContent   = last.batteryLevel!=null ? last.batteryLevel+" %" : "–";
+  $("v-s").textContent   = last.signalStrength ?? "–";
+}
+
+/* ---- Data ---- */
+async function load(){
+  const st = $("status");
+  try{
+    const res = await fetch(API_URL, {cache:"no-store"});
+    if(!res.ok) throw new Error("The API answered with status " + res.status + ".");
+    const data = await res.json();
+    rows = data.map(r => ({...r, t: parseTs(r.createdAt)})).filter(r => r.t !== null).sort((a,b)=>a.t-b.t);
+
+    const sel = $("tank"), prev = sel.value;
+    const tanks = [...new Set(rows.map(r=>r.tankUID))];
+    sel.innerHTML = tanks.map(t=>{
+      const name = rows.find(r=>r.tankUID===t).tankName;
+      return `<option value="${t}">${name ? name+" ("+t+")" : t}</option>`;
+    }).join("");
+    if(tanks.includes(prev)) sel.value = prev;
+
+    render();
+    st.className = ""; st.textContent = rows.length + " readings loaded. Checked at " + new Date().toLocaleTimeString() + ".";
+  }catch(e){
+    st.className = "error";
+    st.textContent = (e instanceof TypeError)
+      ? "Could not reach the API. If this page is hosted on a different domain from the API, the API must allow it with an Access-Control-Allow-Origin header (CORS)."
+      : e.message;
+  }
+}
+
+initCharts();
+$("tank").addEventListener("change", render);
+$("range").addEventListener("change", render);
+$("refresh").addEventListener("click", load);
+load();
+setInterval(load, REFRESH_MS);
+</script>
+</body>
+</html>
