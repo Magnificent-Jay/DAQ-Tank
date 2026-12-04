@@ -72,7 +72,7 @@
     <div><div class="big"><span id="lvl">–</span><small>level</small></div><div class="biglabel" id="when"></div></div>
     <dl>
       <dt>Tank temp</dt><dd id="v-tt">–</dd>
-      <dt>Device temp</dt><dd id="v-dt">–</dd>
+      <!-- <dt>Device temp</dt><dd id="v-dt">–</dd> -->
       <dt>Battery</dt><dd id="v-b">–</dd>
       <dt>Signal</dt><dd id="v-s">–</dd>
     </dl>
@@ -182,7 +182,7 @@ function render(){
   $("lvl").textContent   = last.tankLevel ?? "–";
   $("when").textContent  = "Latest reading " + fmtDay(last.t);
   $("v-tt").textContent  = last.tankTemperature!=null ? last.tankTemperature+" °C" : "–";
-  $("v-dt").textContent  = last.deviceTemperature!=null ? last.deviceTemperature+" °C" : "–";
+  / * $("v-dt").textContent  = last.deviceTemperature!=null ? last.deviceTemperature+" °C" : "–"; --> */
   $("v-b").textContent   = last.batteryLevel!=null ? last.batteryLevel+" %" : "–";
   $("v-s").textContent   = last.signalStrength ?? "–";
 }
