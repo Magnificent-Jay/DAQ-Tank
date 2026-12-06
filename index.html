@@ -29,24 +29,35 @@
   h1{font-size:20px;font-weight:600;margin:0}
   .sub{color:var(--muted);font-size:13px;margin:2px 0 0}
   .controls{display:flex;gap:10px;flex-wrap:wrap}
-  select,button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
-  select:focus-visible,button:focus-visible{outline:2px solid var(--level);outline-offset:2px}
+  select,button,input{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+  select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--level);outline-offset:2px}
   button{cursor:pointer}
   main{max-width:1100px;margin:0 auto;padding:8px clamp(16px,4vw,40px) 40px}
-  .now{display:grid;grid-template-columns:minmax(180px,auto) 1fr;gap:8px 32px;align-items:center;
+
+  /* CHANGE 2: row holding the custom-period inputs (hidden until "Custom period…" is chosen) */
+  .custom{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;flex-basis:100%}
+  .custom[hidden]{display:none}
+  .custom label{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center}
+
+  /* CHANGE 1: .now is now a wrapping flex row (was a fixed two-column grid) and the stats
+     sit in their own auto-fitting grid, so they re-flow on any screen width/orientation */
+  .now{display:flex;flex-wrap:wrap;align-items:center;gap:12px 32px;
        background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin-bottom:16px}
   .big{font-size:56px;font-weight:600;line-height:1;color:var(--level)}
   .big small{font-size:22px;font-weight:500;color:var(--muted);margin-left:4px}
   .biglabel{color:var(--muted);font-size:13px;margin-top:6px}
-  dl{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px 20px}
+  .stats{flex:1 1 300px;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px 20px}
   dt{color:var(--muted);font-size:12px}
   dd{margin:0;font-size:17px;font-weight:500}
+
   section.chart{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px 10px;margin-bottom:16px}
   section.chart h2{font-size:14px;font-weight:600;margin:0 0 8px}
-  .wrap{position:relative;height:260px}
-  #status{font-size:13px;color:var(--muted);padding:0 clamp(16px,4vw,40px);max-width:1100px;margin:0 auto 8px}
+  /* CHANGE 5: .scroller is the horizontal scroll window; .wrap inside it gets a pixel width from JS */
+  .scroller{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
+  .wrap{position:relative;height:260px;width:100%}
+  #status,#note{font-size:13px;color:var(--muted);padding:0 clamp(16px,4vw,40px);max-width:1100px;margin:0 auto 8px}
   #status.error{color:var(--err)}
-  @media (max-width:620px){.now{grid-template-columns:1fr}.big{font-size:44px}.wrap{height:220px}}
+  @media (max-width:620px){.big{font-size:44px}.wrap{height:220px}}
 </style>
 </head>
 <body>
@@ -62,32 +73,62 @@
       <option value="100m">Last 100 readings (minutes)</option>
       <option value="6">Last 6 hours</option>
       <option value="24">Last 24 hours</option>
+      <!-- CHANGE 2: new option -->
+      <option value="custom">Custom period…</option>
     </select>
+    <!-- ===== CHANGE 3 (START): time-axis unit dropdown. To disable: set ENABLE_UNIT_SWITCH = false in the script, or delete this <select> ===== -->
+    <select id="unit" aria-label="Time axis unit">
+      <option value="min">Time axis: minutes</option>
+      <option value="hr">Time axis: hours</option>
+    </select>
+    <!-- ===== CHANGE 3 (END) ===== -->
     <button id="refresh" type="button">Refresh</button>
+  </div>
+  <!-- CHANGE 2: From / To pickers -->
+  <div class="custom" id="customBox" hidden>
+    <label>From <input type="datetime-local" id="from"></label>
+    <label>To <input type="datetime-local" id="to"></label>
+    <button id="apply" type="button">Apply</button>
   </div>
 </header>
 <div id="status" role="status"></div>
+<div id="note" role="status"></div>
 <main>
   <div class="now">
     <div><div class="big"><span id="lvl">–</span><small>level</small></div><div class="biglabel" id="when"></div></div>
-    <dl>
-      <dt>Tank temp</dt><dd id="v-tt">–</dd>
-      <!-- <dt>Device temp</dt><dd id="v-dt">–</dd> -->
-      <dt>Battery</dt><dd id="v-b">–</dd>
-      <dt>Signal</dt><dd id="v-s">–</dd>
+    <!-- CHANGE 1: each label+value pair is wrapped in its own <div> so the grid moves them as one unit -->
+    <dl class="stats">
+      <div><dt>Tank temp</dt><dd id="v-tt">–</dd></div>
+      <!-- <div><dt>Device temp</dt><dd id="v-dt">–</dd></div> -->
+      <div><dt>Battery</dt><dd id="v-b">–</dd></div>
+      <div><dt>Signal</dt><dd id="v-s">–</dd></div>
     </dl>
   </div>
-  <section class="chart"><h2>Tank level</h2><div class="wrap"><canvas id="c1"></canvas></div></section>
-  <section class="chart"><h2>Tank temperature (°C)</h2><div class="wrap"><canvas id="c2"></canvas></div></section>
-  <section class="chart"><h2>Battery level (%)</h2><div class="wrap"><canvas id="c3"></canvas></div></section>
-  <section class="chart"><h2>Signal strength</h2><div class="wrap"><canvas id="c4"></canvas></div></section>
-  <section class="chart"><h2>Panel voltage (V)</h2><div class="wrap"><canvas id="c5"></canvas></div></section>
+  <!-- CHANGE 5: every canvas now sits inside .scroller > .wrap -->
+  <section class="chart"><h2>Tank level</h2><div class="scroller"><div class="wrap"><canvas id="c1"></canvas></div></div></section>
+  <section class="chart"><h2>Tank temperature (°C)</h2><div class="scroller"><div class="wrap"><canvas id="c2"></canvas></div></div></section>
+  <section class="chart"><h2>Battery level (%)</h2><div class="scroller"><div class="wrap"><canvas id="c3"></canvas></div></div></section>
+  <section class="chart"><h2>Signal strength</h2><div class="scroller"><div class="wrap"><canvas id="c4"></canvas></div></div></section>
+  <section class="chart"><h2>Panel voltage (V)</h2><div class="scroller"><div class="wrap"><canvas id="c5"></canvas></div></div></section>
 </main>
 
 <script>
 /* ---- Settings ---- */
 const API_URL = "https://asset-api.hoohaa.ng/api/sensordata";
 const REFRESH_MS = 60000;
+
+/* CHANGE 4: most readings requested from the API when a custom period is used */
+const MAX_POINTS = 20000;
+
+/* ===== CHANGE 3 (START): time-axis unit switch ===== */
+const ENABLE_UNIT_SWITCH = true;   // set to false to turn the minutes/hours feature off
+const DEFAULT_UNIT = "min";        // "min" or "hr": the unit used when the switch is off
+/* ===== CHANGE 3 (END) ===== */
+
+/* CHANGE 5: how wide the scrollable graphs are drawn */
+const PX_PER_MIN = 6;              // minutes mode: 6 px per minute of data
+const PX_PER_HOUR = 80;            // hours mode: 80 px per hour of data
+const MAX_WIDTH = 10000;           // browsers cannot reliably draw a canvas wider than this
 
 /* ---- Helpers ---- */
 const MONTHS = {January:0,February:1,March:2,April:3,May:4,June:5,July:6,August:7,September:8,October:9,November:10,December:11};
@@ -100,24 +141,83 @@ function parseTs(s){
 }
 const num = v => (v===null || v===undefined || v==="" || isNaN(Number(v))) ? null : Number(v);
 const fmtDay = ms => new Date(ms).toLocaleString("en-GB",{timeZone:"UTC",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",hour12:false});
-const fmtHM  = ms => new Date(ms).toLocaleTimeString("en-GB",{timeZone:"UTC",hour:"2-digit",minute:"2-digit",hour12:false});
 const $ = id => document.getElementById(id);
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
+/* CHANGE 2: convert between the datetime-local boxes and the API's clock (both treated as UTC-style clock time) */
+const toInput = ms => new Date(ms).toISOString().slice(0,16);
+const toStamp = ms => new Date(ms).toISOString().slice(0,19);
+function fromInput(v){
+  const m = /^(\d+)-(\d+)-(\d+)T(\d+):(\d+)/.exec(v || "");
+  return m ? Date.UTC(+m[1], +m[2]-1, +m[3], +m[4], +m[5]) : null;
+}
+
+const unitEl = $("unit");
+const currentUnit = () => (ENABLE_UNIT_SWITCH && unitEl) ? unitEl.value : DEFAULT_UNIT;   // CHANGE 3
+
 let rows = [];          // all records, oldest first
 let charts = [];
+let customRange = null; // CHANGE 2/4: {from, to} in ms once the user presses Apply
+
+/* ---- CHANGE 3: choose time-axis tick spacing for the chosen unit (min. ~90 px between labels) ---- */
+const STEP_MIN = [1,2,5,10,15,30,60,120,360,720,1440].map(m => m*60000);
+const STEP_HR  = [1,2,3,6,12,24,48,168].map(h => h*3600000);
+function pickStep(pxPerMs){
+  const steps = currentUnit()==="hr" ? STEP_HR : STEP_MIN;
+  return steps.find(s => s*pxPerMs >= 90) || steps[steps.length-1];
+}
+
+/* ---- CHANGE 5: keeps the y-axis visible while the chart is scrolled sideways ---- */
+const stickyY = {
+  id:"stickyY",
+  afterDraw(chart){
+    const sc = chart.canvas.closest(".scroller");
+    if(!sc || sc.scrollLeft < 1) return;
+    const {ctx, chartArea, scales:{y}} = chart;
+    const x0 = sc.scrollLeft, w = chartArea.left;
+    ctx.save();
+    ctx.fillStyle = css("--panel");
+    ctx.fillRect(x0, 0, w, chartArea.bottom + 1);
+    ctx.fillStyle = y.options.ticks.color || Chart.defaults.color;
+    ctx.font = Chart.defaults.font.size + "px " + Chart.defaults.font.family;
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    y.ticks.forEach(t => ctx.fillText(t.label, x0 + w - 8, y.getPixelForValue(t.value)));
+    const title = y.options.title && y.options.title.text;
+    if(title){
+      ctx.save();
+      ctx.translate(x0 + 10, (chartArea.top + chartArea.bottom) / 2);
+      ctx.rotate(-Math.PI/2); ctx.textAlign = "center";
+      ctx.fillText(title, 0, 0);
+      ctx.restore();
+    }
+    ctx.strokeStyle = css("--line");
+    ctx.beginPath(); ctx.moveTo(x0 + w, chartArea.top); ctx.lineTo(x0 + w, chartArea.bottom); ctx.stroke();
+    ctx.restore();
+  }
+};
 
 /* ---- Charts ---- */
 function makeChart(canvasId, defs, yTitle){
   const ch = new Chart($(canvasId), {
     type:"line",
+    plugins:[stickyY],
     data:{datasets:defs.map(d=>({label:d.label,data:[],borderColor:css(d.color),backgroundColor:css(d.color),
           borderWidth:2,pointRadius:2,pointHoverRadius:4,tension:0,spanGaps:false,yAxisID:d.axis||"y"}))},
     options:{
       responsive:true,maintainAspectRatio:false,animation:false,parsing:false,
       interaction:{mode:"index",intersect:false},
       scales:{
-        x:{type:"linear",ticks:{maxTicksLimit:8,callback:v=>fmtDay(v)},grid:{color:css("--line")}},
+        x:{type:"linear",
+           ticks:{callback:v=>fmtDay(v),autoSkip:false,maxRotation:0},   // CHANGE 3: we place the ticks ourselves
+           afterBuildTicks(scale){                                        // CHANGE 3: minutes/hours tick spacing
+             const span = scale.max - scale.min;
+             if(!(span > 0)) return;
+             const step = pickStep(scale.chart.width / span);
+             const ticks = [];
+             for(let v = Math.ceil(scale.min/step)*step; v <= scale.max; v += step) ticks.push({value:v});
+             scale.ticks = ticks;
+           },
+           grid:{color:css("--line")}},
         y:{title:{display:!!yTitle,text:yTitle},grid:{color:css("--line")}},
         ...(defs.some(d=>d.axis==="y2")?{y2:{position:"right",grid:{drawOnChartArea:false},title:{display:true,text:"Signal"}}}:{})
       },
@@ -138,60 +238,104 @@ function initCharts(){
     makeChart("c4",[{label:"Signal strength",color:"--sig"}],"Signal"),
     makeChart("c5",[{label:"Panel voltage",color:"--panel-v"}],"Volts")
   ];
+  /* CHANGE 5: each chart scrolls on its own. Scrolling only redraws that one chart (to keep its y-axis pinned). */
+  [...document.querySelectorAll(".scroller")].forEach((s, i) => {
+    let queued = false;
+    s.addEventListener("scroll", () => {
+      if(queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; charts[i].draw(); });
+    }, {passive:true});
+  });
 }
 const FIELDS = [["tankLevel"],["tankTemperature"],["batteryLevel"],["signalStrength"],["panelVoltage"]];
 
-function render(){
+function render(reset){
   const tank = $("tank").value;
-  let list = rows.filter(r => r.tankUID === tank);
+  const all = rows.filter(r => r.tankUID === tank);
+  const range = $("range").value, note = $("note");
+  note.textContent = "";
 
-  if(!list.length){
-    charts.forEach(c=>{
-      c.data.datasets.forEach(d=>d.data=[]);
-      c.update();
-    });
+  if(!all.length){
+    charts.forEach(c=>{ c.data.datasets.forEach(d=>d.data=[]); c.update(); });
     return;
   }
 
-  const range = $("range").value;
-  const last = list[list.length-1];
+  const last = all[all.length-1];
+  const custom = range === "custom" && customRange;
+  let list = all, min, max;
 
-  if(range === "100m"){
-    // Display only the latest 100 readings
-    list = list.slice(-100);
+  if(custom){
+    /* CHANGE 4: the axis covers exactly the period the user picked, even where there is no data */
+    min = customRange.from; max = customRange.to;
+    list = all.filter(r => r.t >= min && r.t <= max);
+    if(!list.length){
+      note.textContent = "No readings between " + fmtDay(min) + " and " + fmtDay(max) + ". The API returned readings from " + fmtDay(all[0].t) + " to " + fmtDay(last.t) + ".";
+    }else if(all[0].t - min > 15*60000){
+      note.textContent = "No readings were returned before " + fmtDay(all[0].t) + ".";
+    }
+  }else if(range === "100m"){
+    list = all.slice(-100);
   }else{
     const hours = Number(range);
-
-    if(hours){
-      list = list.filter(r => r.t >= last.t - hours*3600*1000);
-    }
+    if(hours) list = all.filter(r => r.t >= last.t - hours*3600*1000);
   }
+  if(!custom){ min = list[0].t; max = list[list.length-1].t; }
+  if(max <= min) max = min + 60000;
+
+  /* CHANGE 5: make the charts as wide as the time span needs, then keep the user's scroll position */
+  const scrollers = [...document.querySelectorAll(".scroller")];
+  const sc0 = scrollers[0];
+  const state = scrollers.map(s => ({left:s.scrollLeft, atEnd:s.scrollLeft + s.clientWidth >= s.scrollWidth - 4}));
+  const pxPerMs = currentUnit()==="hr" ? PX_PER_HOUR/3600000 : PX_PER_MIN/60000;
+  const width = Math.round(Math.min(MAX_WIDTH, Math.max(sc0.clientWidth, (max-min)*pxPerMs)));
 
   charts.forEach((ch,i)=>{
     ch.data.datasets.forEach((ds,j)=>{
-      const key = FIELDS[i][j];
-      ds.data = list.map(r=>({x:r.t,y:num(r[key])}));
+      ds.data = list.map(r=>({x:r.t,y:num(r[FIELDS[i][j]])}));
+      ds.pointRadius = list.length > 300 ? 0 : 2;
     });
-
+    ch.options.scales.x.min = min;
+    ch.options.scales.x.max = max;
     ch.options.scales.x.grid.color = css("--line");
+    ch.canvas.parentNode.style.width = width + "px";
+    ch.resize();
     ch.update();
   });
 
+  scrollers.forEach((s, i) => {
+    const sw = s.scrollWidth;
+    s.scrollLeft = reset ? (custom ? 0 : sw) : (state[i].atEnd ? sw : state[i].left);
+  });
+
+  /* Top bar: in custom mode it shows the last reading inside the chosen period */
+  const cur = custom ? list[list.length-1] : last;
   $("title").textContent = last.tankName || last.tankUID;
   $("where").textContent = [last.tankAddress, last.deviceName].filter(Boolean).join(" – ");
-  $("lvl").textContent   = last.tankLevel ?? "–";
-  $("when").textContent  = "Latest reading " + fmtDay(last.t);
-  $("v-tt").textContent  = last.tankTemperature!=null ? last.tankTemperature+" °C" : "–";
-  / * $("v-dt").textContent  = last.deviceTemperature!=null ? last.deviceTemperature+" °C" : "–"; --> */
-  $("v-b").textContent   = last.batteryLevel!=null ? last.batteryLevel+" %" : "–";
-  $("v-s").textContent   = last.signalStrength ?? "–";
+  $("lvl").textContent   = cur ? (cur.tankLevel ?? "–") : "–";
+  $("when").textContent  = cur ? (custom ? "Last reading in period " : "Latest reading ") + fmtDay(cur.t) : "";
+  $("v-tt").textContent  = cur && cur.tankTemperature!=null ? cur.tankTemperature+" °C" : "–";
+  // $("v-dt").textContent  = last.deviceTemperature!=null ? last.deviceTemperature+" °C" : "–";   (fixed: this comment was missing its "//")
+  $("v-b").textContent   = cur && cur.batteryLevel!=null ? cur.batteryLevel+" %" : "–";
+  $("v-s").textContent   = cur ? (cur.signalStrength ?? "–") : "–";
 }
 
 /* ---- Data ---- */
-async function load(){
+/* CHANGE 4: for a custom period the API is asked for that period (from / to / limit);
+   otherwise the plain URL is used, exactly as before */
+function apiUrl(){
+  if($("range").value !== "custom" || !customRange) return API_URL;
+  const u = new URL(API_URL);
+  u.searchParams.set("from", toStamp(customRange.from));
+  u.searchParams.set("to", toStamp(customRange.to));
+  u.searchParams.set("limit", MAX_POINTS);
+  return u.toString();
+}
+
+async function load(reset){
   const st = $("status");
   try{
-    const res = await fetch(API_URL, {cache:"no-store"});
+    const res = await fetch(apiUrl(), {cache:"no-store"});
     if(!res.ok) throw new Error("The API answered with status " + res.status + ".");
     const data = await res.json();
     rows = data.map(r => ({...r, t: parseTs(r.createdAt)})).filter(r => r.t !== null).sort((a,b)=>a.t-b.t);
@@ -204,7 +348,7 @@ async function load(){
     }).join("");
     if(tanks.includes(prev)) sel.value = prev;
 
-    render();
+    render(reset);
     st.className = ""; st.textContent = rows.length + " readings loaded. Checked at " + new Date().toLocaleTimeString() + ".";
   }catch(e){
     st.className = "error";
@@ -214,12 +358,43 @@ async function load(){
   }
 }
 
+/* ---- CHANGE 2: custom period controls ---- */
+$("range").addEventListener("change", () => {
+  const custom = $("range").value === "custom";
+  $("customBox").hidden = !custom;
+  if(custom){
+    if(!$("from").value && rows.length){            // pre-fill with the last 24 h of what is loaded
+      const lastT = rows[rows.length-1].t;
+      $("to").value = toInput(lastT);
+      $("from").value = toInput(lastT - 24*3600000);
+    }
+    return;                                         // nothing is fetched until the user presses Apply
+  }
+  if(customRange){ customRange = null; load(true); } // leaving custom: go back to the normal data
+  else render(true);
+});
+$("apply").addEventListener("click", () => {
+  const f = fromInput($("from").value), t = fromInput($("to").value);
+  const note = $("note");
+  if(f === null || t === null){ note.textContent = "Pick both a start and an end time."; return; }
+  if(f >= t){ note.textContent = "The start time must be earlier than the end time."; return; }
+  customRange = {from:f, to:t};
+  load(true);
+});
+
+/* ---- CHANGE 3: unit dropdown wiring (does nothing if the switch is disabled or the <select> is deleted) ---- */
+if(unitEl){
+  if(!ENABLE_UNIT_SWITCH) unitEl.hidden = true;
+  else unitEl.addEventListener("change", () => render(true));
+}
+
 initCharts();
-$("tank").addEventListener("change", render);
-$("range").addEventListener("change", render);
-$("refresh").addEventListener("click", load);
-load();
-setInterval(load, REFRESH_MS);
+$("tank").addEventListener("change", () => render(true));
+$("refresh").addEventListener("click", () => load(false));
+let resizeTimer;                                    // CHANGE 1/5: re-fit the charts when the screen is rotated or resized
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => render(false), 200); });
+load(true);
+setInterval(() => load(false), REFRESH_MS);
 </script>
 </body>
 </html>
